@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora de Consumo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer" />
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0f4f8;
+        }
+        .input-group {
+            @apply flex items-center mb-2;
+        }
+        .input-group input, .input-group select {
+            @apply w-full p-2 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-all;
+        }
+        .modal {
+            @apply fixed inset-0 z-50 flex items-center justify-center p-4 bg-gray-900 bg-opacity-70;
+        }
+        .modal-content {
+            @apply bg-white rounded-2xl p-6 shadow-xl w-full max-w-sm;
+        }
+    </style>
+    
+    <!-- PWA Manifest -->
+    <link rel="manifest" href="data:application/json;base64,eyJpY29ucyI6W3sic3JjIjoiaHR0cHM6Ly9wbGFjZWhvbGQuY28vMTkyIiwic2l6ZXMiOiIxOTJ4MTkyIiwidHlwZSI6ImltYWdlL3BuZyJ9LHsic3JjIjoiaHR0cHM6Ly9wbGFjZWhvbGQuY28vNTEyIiwic2l6ZXMiOiI1MTJ4NTEyIiwidHlwZSI6ImltYWdlL3BuZyJ9XSwic2hvcnRfbmFtZSI6IkNhbGN1bGFkb3JhIEtXIiwiZGlzcGxheSI6InN0YW5kYWxvbmUiLCJuYW1lIjoiQ2FsY3VsYWRvcmEgZGUgTWVkaWRlcmVzIiwic3RhcnRfdXJsIjoiLi8iLCJiYWNrZ3JvdW5kX2NvbG9yIjoiI2YwZjRmOCIsInRoZW1lX2NvbG9yIjoiIzI1NjNmNyJ9">
+</head>
+<body class="bg-gray-100 flex items-center justify-center min-h-screen p-4">
+
+    <div class="bg-white rounded-2xl shadow-xl p-6 sm:p-8 w-full max-w-lg">
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-2xl font-bold text-gray-800">Cálculo de Medidores</h1>
+            <i class="fa-solid fa-calculator text-2xl text-blue-500"></i>
+        </div>
+        
+        <div id="notification-container" class="absolute top-4 left-1/2 -translate-x-1/2 w-full max-w-sm text-center"></div>
+
+        <div id="loading" class="flex justify-center items-center py-8" style="display: none;">
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+            <span class="ml-4 text-gray-600">Cargando...</span>
+        </div>
+
+        <div id="app-content" style="display: none;">
+            <div id="mode-message" class="bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4 mb-4 rounded-lg" role="alert">
+                <p class="font-bold">Modo Offline</p>
+                <p class="text-sm">La aplicación está usando el almacenamiento local del navegador. Los datos no se sincronizarán entre dispositivos.</p>
+            </div>
+            <!-- Sección de gestión de medidores -->
+            <h2 class="text-xl font-bold text-gray-700 mb-4">Gestión de Medidores</h2>
+            <div class="flex items-center mb-2">
+                <label for="principal-select" class="w-24 text-gray-600 font-medium">Medidor:</label>
+                <div class="flex-1 flex gap-2">
+                    <select id="principal-select" class="flex-1 p-2 rounded-lg border border-gray-300"></select>
+                    <button id="edit-medidor-btn" class="bg-yellow-500 text-white p-2 rounded-lg font-semibold hover:bg-yellow-600 transition-colors" style="display: none;">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    <button id="delete-medidor-btn" class="bg-red-500 text-white p-2 rounded-lg font-semibold hover:bg-red-600 transition-colors" style="display: none;">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <div id="create-medidor-section" class="flex mb-4 gap-2 flex-wrap">
+                <input type="text" id="nuevo-medidor-input" class="flex-1 p-2 rounded-lg border border-gray-300" placeholder="Nombre del nuevo medidor...">
+                <select id="tipo-medidor-select" class="w-24 p-2 rounded-lg border border-gray-300">
+                    <option value="principal">Principal</option>
+                    <option value="submedidor">Submedidor</option>
+                </select>
+                <button id="crear-medidor-btn" class="w-1/4 bg-blue-500 text-white py-2 rounded-lg font-semibold hover:bg-blue-600 transition-colors">
+                    Crear
+                </button>
+                <div id="parent-medidor-select-group" class="w-full mt-2" style="display: none;">
+                    <select id="parent-medidor-select" class="w-full p-2 rounded-lg border border-gray-300">
+                        <option value="">Selecciona medidor principal</option>
+                    </select>
+                </div>
+            </div>
+            <div class="text-sm text-gray-500 mb-4">ID de usuario: <span id="user-id-display" class="font-mono"></span></div>
+            <hr class="my-6 border-t border-gray-200">
+
+            <!-- Sección de ingreso de lecturas -->
+            <h2 class="text-xl font-bold text-gray-700 mb-4">Ingreso de Lecturas</h2>
+            <div id="principal-section" style="display: none;">
+                <div class="input-group">
+                    <label for="lectura-date-input" class="w-24 text-gray-600 font-medium">Fecha:</label>
+                    <input type="date" id="lectura-date-input" class="flex-1">
+                </div>
+                <div class="input-group">
+                    <label id="principal-label" class="w-24 text-gray-600 font-medium">Principal:</label>
+                    <input type="number" id="principal" class="flex-1" placeholder="Lectura principal" step="any">
+                </div>
+                <div id="submedidores-container"></div>
+                <div class="input-group mt-4">
+                    <label for="valor-kw" class="w-24 text-gray-600 font-medium">Valor del Kw:</label>
+                    <input type="number" id="valor-kw" class="flex-1" placeholder="Costo por kW" step="any">
+                </div>
+                <button id="guardar-lectura-btn" class="w-full mt-4 bg-green-500 text-white py-2 rounded-lg font-semibold hover:bg-green-600 transition-colors">
+                    Guardar Lectura del Mes
+                </button>
+            </div>
+            <div id="no-principal-message" style="display: none;" class="p-4 bg-blue-50 rounded-lg text-blue-700 text-center">
+                <p>Por favor, crea o selecciona un medidor principal para gestionar las lecturas.</p>
+            </div>
+            
+            <hr class="my-6 border-t border-blue-200">
+
+            <!-- Sección de resultados -->
+            <h2 class="text-xl font-bold text-gray-700 mb-4">Resultados</h2>
+            <div id="resultados-container" class="space-y-3">
+                <div class="flex justify-between items-center text-gray-700">
+                    <span class="font-medium">Total de Submedidores:</span>
+                    <span id="total-submedidores-kw" class="font-bold text-lg text-blue-600">0.00 Kw</span>
+                    <span id="total-submedidores-dinero" class="font-bold text-lg text-blue-600">($0.00)</span>
+                </div>
+                <div class="flex justify-between items-center text-gray-700">
+                    <span class="font-medium">Diferencia:</span>
+                    <span id="diferencia-kw" class="font-bold text-lg text-red-500">0.00 Kw</span>
+                    <span id="diferencia-dinero" class="font-bold text-lg text-red-500">($0.00)</span>
+                </div>
+                <div id="submedidores-corregidos-container" class="space-y-2 mt-4"></div>
+                <div class="flex justify-between items-center text-gray-700 mt-4">
+                    <span class="font-medium">Nuevo Total Submedidores:</span>
+                    <span id="nuevo-total-kw" class="font-bold text-lg text-green-600">0.00 Kw</span>
+                    <span id="nuevo-total-dinero" class="font-bold text-lg text-green-600">($0.00)</span>
+                </div>
+            </div>
+            <hr class="my-6 border-t border-blue-200">
+
+            <!-- Sección de reportes -->
+            <div class="flex flex-wrap justify-between items-center mb-4 gap-2">
+                <h2 class="text-xl font-bold text-gray-700">Reportes</h2>
+                <div class="flex flex-wrap gap-2">
+                    <button id="toggle-reporte-btn" class="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-semibold text-sm hover:bg-gray-300 transition-colors">
+                        Ver Reporte Histórico <i class="fas fa-chevron-down ml-2"></i>
+                    </button>
+                    <button id="toggle-tabla-btn" class="bg-gray-200 text-gray-700 px-4 py-2 rounded-lg font-semibold text-sm hover:bg-gray-300 transition-colors">
+                        Ver Tabla de Desglose <i class="fas fa-chevron-down ml-2"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Sección del reporte detallado -->
+            <div id="reporte-section" style="display: none;">
+                <div id="reporte-container" class="space-y-6">
+                    <div class="p-4 text-center text-gray-500">No hay datos históricos.</div>
+                </div>
+            </div>
+
+            <!-- Sección de la tabla de desglose -->
+            <div id="tabla-desglose-section" style="display: none;">
+                <div class="overflow-x-auto rounded-lg shadow">
+                    <table class="w-full text-left table-auto border-collapse">
+                        <thead class="bg-gray-200 text-gray-700 uppercase text-sm">
+                            <tr>
+                                <th class="p-4 border border-gray-300 rounded-tl-lg">Mes</th>
+                                <th class="p-4 border border-gray-300">Medidor</th>
+                                <th class="p-4 border border-gray-300">Consumo (Kw)</th>
+                                <th class="p-4 border border-gray-300">Pago ($)</th>
+                                <th class="p-4 border border-gray-300 rounded-tr-lg">Ajuste (Kw)</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tabla-desglose-body" class="bg-white">
+                            <!-- Los datos se insertarán aquí -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="tabla-vacia-msg" class="p-4 text-center text-gray-500" style="display: none;">
+                    No hay datos para mostrar en la tabla.
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Modal de confirmación de eliminación de medidor -->
+    <div id="delete-medidor-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <h3 class="text-xl font-bold mb-4">Confirmar Eliminación</h3>
+            <p id="delete-medidor-modal-text" class="mb-6">¿Estás seguro de que deseas eliminar este medidor y todas sus lecturas? Esta acción es irreversible.</p>
+            <div class="flex justify-end gap-2">
+                <button id="cancel-delete-medidor-btn" class="bg-gray-300 text-gray-800 py-2 px-4 rounded-lg font-semibold hover:bg-gray-400">Cancelar</button>
+                <button id="confirm-delete-medidor-btn" class="bg-red-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-red-600">Eliminar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de confirmación de eliminación de lectura -->
+    <div id="delete-lectura-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <h3 class="text-xl font-bold mb-4">Confirmar Eliminación</h3>
+            <p id="delete-lectura-modal-text" class="mb-6">¿Estás seguro de que deseas eliminar esta lectura? Esta acción es irreversible.</p>
+            <div class="flex justify-end gap-2">
+                <button id="cancel-delete-lectura-btn" class="bg-gray-300 text-gray-800 py-2 px-4 rounded-lg font-semibold hover:bg-gray-400">Cancelar</button>
+                <button id="confirm-delete-lectura-btn" class="bg-red-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-red-600">Eliminar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para editar medidor -->
+    <div id="edit-medidor-modal" class="modal" style="display: none;">
+        <div class="modal-content">
+            <h3 class="text-xl font-bold mb-4">Editar Nombre del Medidor</h3>
+            <input type="text" id="edit-medidor-input" class="w-full p-2 rounded-lg border border-gray-300 mb-4" placeholder="Nuevo nombre...">
+            <div class="flex justify-end gap-2">
+                <button id="cancel-edit-medidor-btn" class="bg-gray-300 text-gray-800 py-2 px-4 rounded-lg font-semibold hover:bg-gray-400">Cancelar</button>
+                <button id="save-edit-medidor-btn" class="bg-blue-500 text-white py-2 px-4 rounded-lg font-semibold hover:bg-blue-600">Guardar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase Scripts -->
+    <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, query, getDocs, addDoc, deleteDoc, where } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // Global variables from the environment
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+    const firebaseConfig = JSON.parse(typeof __firebase_config !== 'undefined' ? __firebase_config : '{}');
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+    
+    // UI elements
+    const modeMessage = document.getElementById('mode-message');
+    const appContent = document.getElementById('app-content');
+    const loading = document.getElementById('loading');
+    const userIdDisplay = document.getElementById('user-id-display');
+    const principalSelect = document.getElementById('principal-select');
+    const nuevoMedidorInput = document.getElementById('nuevo-medidor-input');
+    const tipoMedidorSelect = document.getElementById('tipo-medidor-select');
+    const principalSection = document.getElementById('principal-section');
+    const principalLabel = document.getElementById('principal-label');
+    const noPrincipalMessage = document.getElementById('no-principal-message');
+    const lecturaDateInput = document.getElementById('lectura-date-input');
+    const principalInput = document.getElementById('principal');
+    const submedidoresContainer = document.getElementById('submedidores-container');
+    const submedidoresCorregidosContainer = document.getElementById('submedidores-corregidos-container');
+    const reporteContainer = document.getElementById('reporte-container');
+    const reporteSection = document.getElementById('reporte-section');
+    const toggleReporteBtn = document.getElementById('toggle-reporte-btn');
+    const notificationContainer = document.getElementById('notification-container');
+    const valorKwInput = document.getElementById('valor-kw');
+    const deleteMedidorModal = document.getElementById('delete-medidor-modal');
+    const confirmDeleteMedidorBtn = document.getElementById('confirm-delete-medidor-btn');
+    const cancelDeleteMedidorBtn = document.getElementById('cancel-delete-medidor-btn');
+    const editMedidorModal = document.getElementById('edit-medidor-modal');
+    const editMedidorInput = document.getElementById('edit-medidor-input');
+    const saveEditMedidorBtn = document.getElementById('save-edit-medidor-btn');
+    const cancelEditMedidorBtn = document.getElementById('cancel-edit-medidor-btn');
+    const parentMedidorSelect = document.getElementById('parent-medidor-select');
+    const parentMedidorSelectGroup = document.getElementById('parent-medidor-select-group');
+    const deleteLecturaModal = document.getElementById('delete-lectura-modal');
+    const confirmDeleteLecturaBtn = document.getElementById('confirm-delete-lectura-btn');
+    const cancelDeleteLecturaBtn = document.getElementById('cancel-delete-lectura-btn');
+
+    // UI elements for the new table
+    const toggleTablaBtn = document.getElementById('toggle-tabla-btn');
+    const tablaDesgloseSection = document.getElementById('tabla-desglose-section');
+    const tablaDesgloseBody = document.getElementById('tabla-desglose-body');
+    const tablaVaciaMsg = document.getElementById('tabla-vacia-msg');
+
+    // Firebase services
+    let db, auth, userId, userProfiles = {};
+    let unsubscribeSnapshots = null;
+    let notificationTimeout;
+    let lecturaIdToDelete = null;
+    let medidorIdToDelete = null;
+    let medidorIdToEdit = null;
+    
+    // State for the report section
+    let reporteIsVisible = false;
+    let tablaIsVisible = false;
+
+    // Flag to check if Firebase is connected
+    let isFirebaseConnected = false;
+
+    // Helper functions for localStorage
+    const getLocalData = (key) => {
+        try {
+            return JSON.parse(localStorage.getItem(key)) || {};
+        } catch (e) {
+            console.error("Error parsing localStorage:", e);
+            return {};
+        }
+    };
+    const setLocalData = (key, data) => {
+        try {
+            localStorage.setItem(key, JSON.stringify(data));
+        } catch (e) {
+            console.error("Error setting localStorage:", e);
+        }
+    };
+
+    // Función para mostrar notificaciones temporales
+    const showNotification = (message, type = 'info') => {
+        clearTimeout(notificationTimeout);
+        notificationContainer.innerHTML = '';
+
+        const messageDiv = document.createElement('div');
+        let bgColor, textColor;
+        switch(type) {
+            case 'success':
+                bgColor = 'bg-green-500';
+                textColor = 'text-white';
+                break;
+            case 'error':
+                bgColor = 'bg-red-500';
+                textColor = 'text-white';
+                break;
+            case 'info':
+            default:
+                bgColor = 'bg-blue-500';
+                textColor = 'text-white';
+        }
+        messageDiv.className = `${bgColor} ${textColor} p-3 rounded-lg shadow-lg transition-all duration-300 ease-in-out transform -translate-y-2 scale-100`;
+        messageDiv.textContent = message;
+        
+        notificationContainer.appendChild(messageDiv);
+
+        notificationTimeout = setTimeout(() => {
+            messageDiv.classList.remove('scale-100');
+            messageDiv.classList.add('scale-0', 'opacity-0');
+            setTimeout(() => {
+                notificationContainer.innerHTML = '';
+            }, 300);
+        }, 3000); // Ocultar después de 3 segundos
+    };
+
+    // Función para añadir datos de ejemplo si la base de datos está vacía
+    const addSampleDataIfEmpty = async () => {
+        let perfiles;
+        let lecturas;
+
+        if (isFirebaseConnected) {
+            const perfilesRef = collection(db, `artifacts/${appId}/users/${userId}/perfiles`);
+            const lecturasRef = collection(db, `artifacts/${appId}/users/${userId}/lecturas_mensuales`);
+            perfiles = (await getDocs(perfilesRef)).docs;
+            lecturas = (await getDocs(lecturasRef)).docs;
+        } else {
+            perfiles = Object.keys(getLocalData('perfiles'));
+            lecturas = Object.keys(getLocalData('lecturas_mensuales'));
+        }
+
+        if (perfiles.length === 0 && lecturas.length === 0) {
+            console.log("Añadiendo datos de ejemplo...");
+            showNotification('Cargando datos de ejemplo...', 'info');
+
+            const sampleProfiles = [
+                { id: 'principal-a', name: 'Medidor Principal A', isPrincipal: true, principalId: null },
+                { id: 'apartamento-1', name: 'Apartamento 1', isPrincipal: false, principalId: 'principal-a' },
+                { id: 'apartamento-2', name: 'Apartamento 2', isPrincipal: false, principalId: 'principal-a' }
+            ];
+
+            const sampleReadings = [
+                { 
+                    id: 'reading-1',
+                    mes: 'Noviembre de 2024',
+                    date: '2024-11-01T00:00:00.000Z',
+                    valorKw: 150,
+                    principalId: 'principal-a',
+                    lecturas: {
+                        'principal-a': 1000,
+                        'apartamento-1': 500,
+                        'apartamento-2': 480
+                    }
+                },
+                { 
+                    id: 'reading-2',
+                    mes: 'Diciembre de 2024',
+                    date: '2024-12-01T00:00:00.000Z',
+                    valorKw: 160,
+                    principalId: 'principal-a',
+                    lecturas: {
+                        'principal-a': 1100,
+                        'apartamento-1': 550,
+                        'apartamento-2': 530
+                    }
+                },
+                { 
+                    id: 'reading-3',
+                    mes: 'Enero de 2025',
+                    date: '2025-01-01T00:00:00.000Z',
+                    valorKw: 170,
+                    principalId: 'principal-a',
+                    lecturas: {
+                        'principal-a': 1220,
+                        'apartamento-1': 600,
+                        'apartamento-2': 590
+                    }
+                },
+            ];
+
+            if (isFirebaseConnected) {
+                const perfilesRef = collection(db, `artifacts/${appId}/users/${userId}/perfiles`);
+                const lecturasRef = collection(db, `artifacts/${appId}/users/${userId}/lecturas_mensuales`);
+                for (const profile of sampleProfiles) {
+                    const docRef = doc(perfilesRef, profile.id);
+                    await setDoc(docRef, { name: profile.name, isPrincipal: profile.isPrincipal, principalId: profile.principalId });
+                }
+                for (const reading of sampleReadings) {
+                    const docRef = doc(lecturasRef, reading.id);
+                    await setDoc(docRef, reading);
+                }
+            } else {
+                let localProfiles = {};
+                let localReadings = {};
+                sampleProfiles.forEach(p => localProfiles[p.id] = { name: p.name, isPrincipal: p.isPrincipal, principalId: p.principalId });
+                sampleReadings.forEach(r => localReadings[r.id] = r);
+                setLocalData('perfiles', localProfiles);
+                setLocalData('lecturas_mensuales', localReadings);
+            }
+            
+            showNotification('Datos de ejemplo cargados.', 'success');
+        }
+    };
+
+    const subscribeToData = async () => {
+        if (unsubscribeSnapshots) {
+            unsubscribeSnapshots();
+        }
+        
+        if (isFirebaseConnected) {
+            const perfilesRef = collection(db, `artifacts/${appId}/users/${userId}/perfiles`);
+            unsubscribeSnapshots = onSnapshot(perfilesRef, (snapshot) => {
+                principalSelect.innerHTML = '';
+                parentMedidorSelect.innerHTML = '<option value="">Selecciona medidor principal</option>';
+                userProfiles = {};
+                const profiles = [];
+                snapshot.forEach(doc => {
+                    const profile = { id: doc.id, ...doc.data() };
+                    profiles.push(profile);
+                    userProfiles[doc.id] = profile;
+                });
+                renderUI(profiles);
+            }, (error) => {
+                console.error("Error al escuchar perfiles: ", error);
+            });
+        } else {
+            const localProfiles = getLocalData('perfiles');
+            userProfiles = localProfiles;
+            const profiles = Object.keys(localProfiles).map(key => ({ id: key, ...localProfiles[key] }));
+            renderUI(profiles);
+        }
+    };
+
+    const renderUI = (profiles) => {
+        principalSelect.innerHTML = '';
+        parentMedidorSelect.innerHTML = '<option value="">Selecciona medidor principal</option>';
+        const principalProfiles = profiles.filter(p => p.isPrincipal);
+        
+        if (principalProfiles.length > 0) {
+            const optgroupPrincipal = document.createElement('optgroup');
+            optgroupPrincipal.label = "Medidores Principales";
+            principalProfiles.forEach(p => {
+                const option = document.createElement('option');
+                option.value = p.id;
+                option.textContent = p.name;
+                optgroupPrincipal.appendChild(option);
+
+                const parentOption = document.createElement('option');
+                parentOption.value = p.id;
+                parentOption.textContent = p.name;
+                parentMedidorSelect.appendChild(parentOption);
+            });
+            principalSelect.appendChild(optgroupPrincipal);
+        }
+        
+        if (principalProfiles.length === 0) {
+            const option = document.createElement('option');
+            option.value = '';
+            option.textContent = 'No hay medidores principales';
+            principalSelect.appendChild(option);
+        }
+
+        cargarLecturas();
+    };
+
+    const cargarLecturas = async () => {
+        const selectedPrincipalId = principalSelect.value;
+        const editMedidorBtn = document.getElementById('edit-medidor-btn');
+        const deleteMedidorBtn = document.getElementById('delete-medidor-btn');
+
+        if (!selectedPrincipalId) {
+            principalSection.style.display = 'none';
+            noPrincipalMessage.style.display = 'block';
+            editMedidorBtn.style.display = 'none';
+            deleteMedidorBtn.style.display = 'none';
+            limpiarUI();
+            return;
+        }
+
+        editMedidorBtn.style.display = 'block';
+        deleteMedidorBtn.style.display = 'block';
+
+        const selectedProfile = userProfiles[selectedPrincipalId];
+        principalLabel.textContent = selectedProfile.name + ':';
+        principalSection.style.display = 'block';
+        noPrincipalMessage.style.display = 'none';
+            
+        let lecturas = [];
+        if (isFirebaseConnected) {
+            const lecturasRef = collection(db, `artifacts/${appId}/users/${userId}/lecturas_mensuales`);
+            const q = query(lecturasRef, where("principalId", "==", selectedPrincipalId));
+            const lecturasSnapshot = await getDocs(q);
+            lecturasSnapshot.forEach(doc => lecturas.push({ id: doc.id, ...doc.data() }));
+        } else {
+            const localReadings = getLocalData('lecturas_mensuales');
+            lecturas = Object.keys(localReadings)
+                .map(key => ({ id: key, ...localReadings[key] }))
+                .filter(l => l.principalId === selectedPrincipalId);
+        }
+
+        lecturas.sort((a, b) => new Date(b.date) - new Date(a.date));
+        const lastReading = lecturas.length > 0 ? lecturas[0] : null;
+
+        lecturaDateInput.value = lastReading ? lastReading.date.substring(0, 10) : new Date().toISOString().substring(0, 10);
+        principalInput.value = lastReading ? lastReading.lecturas[selectedPrincipalId] || '' : '';
+        valorKwInput.value = lastReading ? lastReading.valorKw || '' : '';
+
+        submedidoresContainer.innerHTML = '';
+        
+        const submedidorProfiles = Object.values(userProfiles).filter(p => p.principalId === selectedPrincipalId);
+        
+        submedidorProfiles.forEach(submedidor => {
+            const lecturaSubmedidor = lastReading ? lastReading.lecturas[submedidor.id] || '' : '';
+            const newDiv = document.createElement('div');
+            newDiv.className = 'input-group';
+            newDiv.innerHTML = `
+                <label for="submedidor-${submedidor.id}" class="w-24 text-gray-600 font-medium">${submedidor.name}:</label>
+                <input type="number" id="submedidor-${submedidor.id}" class="flex-1" placeholder="Lectura" step="any" value="${lecturaSubmedidor}" data-perfil-id="${submedidor.id}">
+            `;
+            submedidoresContainer.appendChild(newDiv);
+        });
+        
+        calcular();
+        
+        reporteIsVisible = false;
+        reporteSection.style.display = 'none';
+        toggleReporteBtn.innerHTML = 'Ver Reporte Histórico <i class="fas fa-chevron-down ml-2"></i>';
+        
+        tablaIsVisible = false;
+        tablaDesgloseSection.style.display = 'none';
+        toggleTablaBtn.innerHTML = 'Ver Tabla de Desglose <i class="fas fa-chevron-down ml-2"></i>';
+    };
+
+    const limpiarUI = () => {
+        principalInput.value = '';
+        submedidoresContainer.innerHTML = '';
+        lecturaDateInput.value = new Date().toISOString().substring(0, 10);
+        valorKwInput.value = '';
+        document.getElementById('total-submedidores-kw').innerText = '0.00 Kw';
+        document.getElementById('total-submedidores-dinero').innerText = '($0.00)';
+        document.getElementById('diferencia-kw').innerText = '0.00 Kw';
+        document.getElementById('diferencia-dinero').innerText = '($0.00)';
+        submedidoresCorregidosContainer.innerHTML = '';
+        document.getElementById('nuevo-total-kw').innerText = '0.00 Kw';
+        document.getElementById('nuevo-total-dinero').innerText = '($0.00)';
+        reporteContainer.innerHTML = '<div class="p-4 text-center text-gray-500">No hay datos históricos.</div>';
+        reporteSection.style.display = 'none';
+        toggleReporteBtn.innerHTML = 'Ver Reporte Histórico <i class="fas fa-chevron-down ml-2"></i>';
+        tablaDesgloseBody.innerHTML = '';
+        tablaVaciaMsg.style.display = 'none';
+        tablaDesgloseSection.style.display = 'none';
+        toggleTablaBtn.innerHTML = 'Ver Tabla de Desglose <i class="fas fa-chevron-down ml-2"></i>';
+    };
+
+    const guardarLectura = async () => {
+        const selectedPrincipalId = principalSelect.value;
+        const selectedPrincipal = userProfiles[selectedPrincipalId];
+        const lecturaDate = lecturaDateInput.value;
+        const valorKw = parseFloat(valorKwInput.value) || 0;
+
+        if (!selectedPrincipalId) {
+            showNotification('Por favor, selecciona un medidor principal para guardar las lecturas.', 'error');
+            return;
+        }
+
+        if (!lecturaDate) {
+            showNotification('Por favor, selecciona una fecha para la lectura.', 'error');
+            return;
+        }
+
+        const lecturas = {};
+        lecturas[selectedPrincipalId] = parseFloat(principalInput.value) || 0;
+
+        const submedidoresInputs = document.querySelectorAll('#submedidores-container input');
+        submedidoresInputs.forEach(input => {
+            lecturas[input.dataset.perfilId] = parseFloat(input.value) || 0;
+        });
+        
+        try {
+            const dateObject = new Date(lecturaDate);
+            const mes = dateObject.toLocaleString('es-ES', { month: 'long', year: 'numeric' });
+            
+            if (isFirebaseConnected) {
+                const lecturasRef = collection(db, `artifacts/${appId}/users/${userId}/lecturas_mensuales`);
+                const existingReadingQuery = query(lecturasRef, where("date", "==", dateObject.toISOString()), where("principalId", "==", selectedPrincipalId));
+                const existingReadingSnapshot = await getDocs(existingReadingQuery);
+                
+                if (!existingReadingSnapshot.empty) {
+                    const existingDoc = existingReadingSnapshot.docs[0];
+                    const docRef = doc(db, `artifacts/${appId}/users/${userId}/lecturas_mensuales/${existingDoc.id}`);
+                    await setDoc(docRef, {
+                        mes: mes,
+                        date: dateObject.toISOString(),
+                        lecturas: lecturas,
+                        valorKw: valorKw,
+                        principalId: selectedPrincipalId
+                    });
+                    showNotification('Lectura actualizada con éxito.', 'success');
+                } else {
+                    await addDoc(lecturasRef, {
+                        mes: mes,
+                        date: dateObject.toISOString(),
+                        lecturas: lecturas,
+                        valorKw: valorKw,
+                        principalId: selectedPrincipalId
+                    });
+                    showNotification('Lecturas guardadas con éxito.', 'success');
+                }
+            } else {
+                const localReadings = getLocalData('lecturas_mensuales');
+                const readingId = `${selectedPrincipalId}-${lecturaDate}`;
+                localReadings[readingId] = {
+                    id: readingId,
+                    mes: mes,
+                    date: dateObject.toISOString(),
+                    lecturas: lecturas,
+                    valorKw: valorKw,
+                    principalId: selectedPrincipalId
+                };
+                setLocalData('lecturas_mensuales', localReadings);
+                showNotification('Lectura guardada localmente.', 'success');
+            }
+            
+            if (reporteIsVisible) {
+                generarReporte();
+            }
+            if (tablaIsVisible) {
+                generarTablaDesglose();
+            }
+        } catch (e) {
+            console.error("Error al guardar/actualizar la lectura: ", e);
+            showNotification('Error al guardar las lecturas.', 'error');
+        }
+    };
+
+    const generarReporte = async () => {
+        const selectedPrincipalId = principalSelect.value;
+        reporteContainer.innerHTML = '';
+
+        if (!selectedPrincipalId) {
+            reporteContainer.innerHTML = '<div class="p-4 text-center text-gray-500">Por favor, selecciona un medidor principal para generar el reporte.</div>';
+            return;
+        }
+
+        let lecturas = [];
+        if (isFirebaseConnected) {
+            const lecturasRef = collection(db, `artifacts/${appId}/users/${userId}/lecturas_mensuales`);
+            const q = query(lecturasRef, where("principalId", "==", selectedPrincipalId));
+            const lecturasSnapshot = await getDocs(q);
+            lecturasSnapshot.forEach(doc => lecturas.push({ id: doc.id, ...doc.data() }));
+        } else {
+            const localReadings = getLocalData('lecturas_mensuales');
+            lecturas = Object.keys(localReadings)
+                .map(key => ({ id: key, ...localReadings[key] }))
+                .filter(l => l.principalId === selectedPrincipalId);
+        }
+        
+        lecturas.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+        if (lecturas.length < 1) {
+            reporteContainer.innerHTML = '<div class="p-4 text-center text-gray-500">No hay datos históricos.</div>';
+            return;
+        }
+        
+        let previousReadings = {};
+
+        for (let i = 0; i < lecturas.length; i++) {
+            const lecturaActual = lecturas[i];
+            const valorKw = lecturaActual.valorKw || 0;
+            const principalId = lecturaActual.principalId;
+            const lecturaPrincipalActual = lecturaActual.lecturas[principalId] || 0;
+            const lecturaPrincipalAnterior = previousReadings[principalId] || 0;
+            const consumoPrincipal = lecturaPrincipalActual - lecturaPrincipalAnterior;
+
+            let totalConsumoSubmedidores = 0;
+            let submedidorConsumos = {};
+            const submedidores = Object.keys(lecturaActual.lecturas).filter(key => key !== principalId && userProfiles[key]);
+            
+            submedidores.forEach(subId => {
+                const lecturaSubActual = lecturaActual.lecturas[subId] || 0;
+                const lecturaSubAnterior = previousReadings[subId] || 0;
+                const consumoSub = lecturaSubActual - lecturaSubAnterior;
+                submedidorConsumos[subId] = consumoSub;
+                totalConsumoSubmedidores += consumoSub;
+            });
+
+            const diferenciaConsumo = consumoPrincipal - totalConsumoSubmedidores;
+            const numSubmedidores = submedidores.length;
+            const correccionPorSubmedidor = numSubmedidores > 0 ? diferenciaConsumo / numSubmedidores : 0;
+
+            const monthReport = document.createElement('div');
+            monthReport.className = 'bg-gray-50 p-4 rounded-xl shadow-inner';
+            monthReport.innerHTML = `
+                <div class="flex justify-between items-center">
+                    <h3 class="text-lg font-bold text-gray-800 mb-2">${lecturaActual.mes}</h3>
+                    <div class="flex gap-2">
+                            <button class="edit-lectura-btn bg-yellow-500 text-white px-3 py-1 rounded-lg font-semibold text-sm hover:bg-yellow-600 transition-colors" data-id="${lecturaActual.id}">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button class="delete-lectura-btn bg-red-500 text-white px-3 py-1 rounded-lg font-semibold text-sm hover:bg-red-600 transition-colors" data-id="${lecturaActual.id}">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                    </div>
+                </div>
+                <div class="space-y-1 text-sm text-gray-700">
+                    <div class="flex justify-between items-center"><span class="font-medium">Consumo Principal:</span> <span class="font-semibold text-blue-600">${consumoPrincipal.toFixed(2)} Kw ($${(consumoPrincipal * valorKw).toFixed(2)})</span></div>
+                    <div class="flex justify-between items-center"><span class="font-medium">Total Submedidores:</span> <span class="font-semibold text-purple-600">${totalConsumoSubmedidores.toFixed(2)} Kw ($${(totalConsumoSubmedidores * valorKw).toFixed(2)})</span></div>
+                    <div class="flex justify-between items-center"><span class="font-medium">Diferencia:</span> <span class="font-semibold ${diferenciaConsumo >= 0 ? 'text-green-600' : 'text-red-600'}">${diferenciaConsumo.toFixed(2)} Kw ($${(diferenciaConsumo * valorKw).toFixed(2)})</span></div>
+                </div>
+                <hr class="my-4 border-t border-gray-200">
+                <h4 class="font-semibold text-gray-700 mb-2">Desglose por Submedidor:</h4>
+                <div class="space-y-2 text-sm text-gray-600"></div>
+            `;
+            
+            const desgloseContainer = monthReport.querySelector('.space-y-2');
+            submedidores.forEach(subId => {
+                const submedidorProfile = userProfiles[subId];
+                const consumoSub = submedidorConsumos[subId];
+                const totalPagarKw = consumoSub + correccionPorSubmedidor;
+                const totalPagarDinero = totalPagarKw * valorKw;
+
+                const subItem = document.createElement('div');
+                subItem.className = 'flex justify-between items-center';
+                subItem.innerHTML = `
+                    <span class="font-medium">${submedidorProfile.name}:</span>
+                    <span class="text-right">
+                        <span>Consumo: ${consumoSub.toFixed(2)} Kw</span>
+                        <span class="ml-2"> | Ajuste: ${correccionPorSubmedidor.toFixed(2)} Kw</span>
+                        <span class="ml-2 font-bold text-lg text-blue-700"> Total: ${totalPagarKw.toFixed(2)} Kw ($${totalPagarDinero.toFixed(2)})</span>
+                    </span>
+                `;
+                desgloseContainer.appendChild(subItem);
+            });
+            reporteContainer.appendChild(monthReport);
+            
+            previousReadings = lecturaActual.lecturas;
+        }
+        addReporteEventListeners();
+    };
+    
+    // Nueva función para generar la tabla de desglose
+    const generarTablaDesglose = async () => {
+        const selectedPrincipalId = principalSelect.value;
+        tablaDesgloseBody.innerHTML = '';
+        tablaVaciaMsg.style.display = 'none';
+
+        if (!selectedPrincipalId) {
+            tablaVaciaMsg.style.display = 'block';
+            return;
+        }
+
+        let lecturas = [];
+        if (isFirebaseConnected) {
+            const lecturasRef = collection(db, `artifacts/${appId}/users/${userId}/lecturas_mensuales`);
+            const q = query(lecturasRef, where("principalId", "==", selectedPrincipalId));
+            const lecturasSnapshot = await getDocs(q);
+            lecturasSnapshot.forEach(doc => lecturas.push({ id: doc.id, ...doc.data() }));
+        } else {
+            const localReadings = getLocalData('lecturas_mensuales');
+            lecturas = Object.keys(localReadings)
+                .map(key => ({ id: key, ...localReadings[key] }))
+                .filter(l => l.principalId === selectedPrincipalId);
+        }
+        
+        if (lecturas.length === 0) {
+            tablaVaciaMsg.style.display = 'block';
+            return;
+        }
+        
+        lecturas.sort((a, b) => new Date(a.date) - new Date(b.date));
+
+        let previousReadings = {};
+
+        for (const lecturaActual of lecturas) {
+            const mes = lecturaActual.mes;
+            const valorKw = lecturaActual.valorKw || 0;
+            const principalId = lecturaActual.principalId;
+            const principalProfile = userProfiles[principalId];
+
+            const lecturaPrincipalActual = lecturaActual.lecturas[principalId] || 0;
+            const lecturaPrincipalAnterior = previousReadings[principalId] || 0;
+            const consumoPrincipal = lecturaPrincipalActual - lecturaPrincipalAnterior;
+
+            let totalConsumoSubmedidores = 0;
+            let submedidorConsumos = {};
+            
+            const submedidores = Object.keys(lecturaActual.lecturas).filter(key => key !== principalId && userProfiles[key]);
+            
+            submedidores.forEach(subId => {
+                const lecturaSubActual = lecturaActual.lecturas[subId] || 0;
+                const lecturaSubAnterior = previousReadings[subId] || 0;
+                const consumoSub = lecturaSubActual - lecturaSubAnterior;
+                submedidorConsumos[subId] = consumoSub;
+                totalConsumoSubmedidores += consumoSub;
+            });
+            
+            const diferenciaConsumo = consumoPrincipal - totalConsumoSubmedidores;
+            const numSubmedidores = submedidores.length;
+            const correccionPorSubmedidor = numSubmedidores > 0 ? diferenciaConsumo / numSubmedidores : 0;
+
+            const monthRow = tablaDesgloseBody.insertRow();
+            monthRow.className = 'bg-gray-100 font-bold uppercase text-sm border-t-2 border-b-2 border-gray-300';
+            const monthCell = monthRow.insertCell();
+            monthCell.colSpan = 5;
+            monthCell.textContent = mes;
+
+            const rowPrincipal = tablaDesgloseBody.insertRow();
+            rowPrincipal.className = 'border-b border-gray-200 hover:bg-gray-100';
+            rowPrincipal.innerHTML = `
+                <td class="p-4"></td>
+                <td class="p-4 font-bold text-gray-800">${principalProfile.name}</td>
+                <td class="p-4">${consumoPrincipal.toFixed(2)} Kw</td>
+                <td class="p-4">$${(consumoPrincipal * valorKw).toFixed(2)}</td>
+                <td class="p-4 text-center">--</td>
+            `;
+
+            submedidores.forEach(subId => {
+                const submedidorProfile = userProfiles[subId];
+                const consumoSub = submedidorConsumos[subId];
+                const totalPagarKw = consumoSub + correccionPorSubmedidor;
+                const totalPagarDinero = totalPagarKw * valorKw;
+
+                const rowSub = tablaDesgloseBody.insertRow();
+                rowSub.className = 'border-b border-gray-200 hover:bg-gray-100';
+                rowSub.innerHTML = `
+                    <td class="p-4"></td>
+                    <td class="p-4 pl-8 text-gray-600">${submedidorProfile.name}</td>
+                    <td class="p-4">${consumoSub.toFixed(2)} Kw</td>
+                    <td class="p-4">$${totalPagarDinero.toFixed(2)}</td>
+                    <td class="p-4">${correccionPorSubmedidor.toFixed(2)} Kw</td>
+                `;
+            });
+
+            previousReadings = lecturaActual.lecturas;
+        }
+    };
+    
+    const calcular = () => {
+        const principal = parseFloat(principalInput.value) || 0;
+        const submedidoresInputs = document.querySelectorAll('#submedidores-container input');
+        const valorKw = parseFloat(valorKwInput.value) || 0;
+        
+        const totalSubmedidores = Array.from(submedidoresInputs).reduce((sum, input) => sum + (parseFloat(input.value) || 0), 0);
+        const diferencia = principal - totalSubmedidores;
+        const numSubmedidores = submedidoresInputs.length;
+        const correccionPorSubmedidor = numSubmedidores > 0 ? diferencia / numSubmedidores : 0;
+        
+        document.getElementById('total-submedidores-kw').innerText = `${totalSubmedidores.toFixed(2)} Kw`;
+        document.getElementById('total-submedidores-dinero').innerText = `($${(totalSubmedidores * valorKw).toFixed(2)})`;
+
+        document.getElementById('diferencia-kw').innerText = `${diferencia.toFixed(2)} Kw`;
+        document.getElementById('diferencia-dinero').innerText = `($${(diferencia * valorKw).toFixed(2)})`;
+        
+        submedidoresCorregidosContainer.innerHTML = '';
+        let nuevoTotalCalculado = 0;
+        submedidoresInputs.forEach((input) => {
+            const perfilId = input.dataset.perfilId;
+            if (userProfiles[perfilId]) {
+                const valorCorregido = (parseFloat(input.value) || 0) + correccionPorSubmedidor;
+                nuevoTotalCalculado += valorCorregido;
+                const newDiv = document.createElement('div');
+                newDiv.className = 'flex justify-between items-center text-gray-700';
+                newDiv.innerHTML = `<span class="font-medium">${userProfiles[perfilId].name}:</span><span class="font-semibold text-blue-600">${valorCorregido.toFixed(2)} Kw ($${(valorCorregido * valorKw).toFixed(2)})</span>`;
+                submedidoresCorregidosContainer.appendChild(newDiv);
+            }
+        });
+        document.getElementById('nuevo-total-kw').innerText = `${nuevoTotalCalculado.toFixed(2)} Kw`;
+        document.getElementById('nuevo-total-dinero').innerText = `($${(nuevoTotalCalculado * valorKw).toFixed(2)})`;
+    };
+
+    const crearMedidor = async () => {
+        const nuevoMedidor = nuevoMedidorInput.value.trim();
+        const esPrincipal = tipoMedidorSelect.value === 'principal';
+        
+        if (!nuevoMedidor) {
+            showNotification('Por favor, ingresa un nombre para el medidor.', 'error');
+            return;
+        }
+
+        let principalId = null;
+        if (!esPrincipal) {
+            principalId = parentMedidorSelect.value;
+            if (!principalId) {
+                showNotification('Por favor, selecciona un medidor principal para el submedidor.', 'error');
+                return;
+            }
+        }
+        
+        try {
+            if (isFirebaseConnected) {
+                const perfilDocRef = doc(db, `artifacts/${appId}/users/${userId}/perfiles`, nuevoMedidor);
+                const perfilDoc = await getDoc(perfilDocRef);
+                
+                if (perfilDoc.exists()) {
+                    showNotification('Ya existe un medidor con este nombre.', 'error');
+                    return;
+                }
+                await setDoc(perfilDocRef, { name: nuevoMedidor, isPrincipal: esPrincipal, principalId: principalId });
+            } else {
+                const localProfiles = getLocalData('perfiles');
+                if (localProfiles[nuevoMedidor]) {
+                    showNotification('Ya existe un medidor con este nombre.', 'error');
+                    return;
+                }
+                localProfiles[nuevoMedidor] = { name: nuevoMedidor, isPrincipal: esPrincipal, principalId: principalId };
+                setLocalData('perfiles', localProfiles);
+            }
+            showNotification('Medidor creado con éxito.', 'success');
+            nuevoMedidorInput.value = '';
+            subscribeToData();
+        } catch (e) {
+            console.error("Error al crear el medidor: ", e);
+            showNotification('Error al crear el medidor.', 'error');
+        }
+    };
+
+    const eliminarMedidor = async () => {
+        const medidorId = principalSelect.value;
+        if (!medidorId) return;
+
+        medidorIdToDelete = medidorId;
+        deleteMedidorModal.style.display = 'flex';
+    };
+
+    const confirmarEliminarMedidor = async () => {
+        const medidorId = medidorIdToDelete;
+        if (!medidorId) return;
+
+        try {
+            if (isFirebaseConnected) {
+                const submedidoresQuery = query(collection(db, `artifacts/${appId}/users/${userId}/perfiles`), where("principalId", "==", medidorId));
+                const submedidoresSnapshot = await getDocs(submedidoresQuery);
+                const deleteSubmedidoresPromises = submedidoresSnapshot.docs.map(d => deleteDoc(doc(db, `artifacts/${appId}/users/${userId}/perfiles`, d.id)));
+                await Promise.all(deleteSubmedidoresPromises);
+
+                const lecturasQuery = query(collection(db, `artifacts/${appId}/users/${userId}/lecturas_mensuales`), where("principalId", "==", medidorId));
+                const lecturasSnapshot = await getDocs(lecturasQuery);
+                const deleteLecturasPromises = lecturasSnapshot.docs.map(d => deleteDoc(doc(db, `artifacts/${appId}/users/${userId}/lecturas_mensuales`, d.id)));
+                await Promise.all(deleteLecturasPromises);
+
+                await deleteDoc(doc(db, `artifacts/${appId}/users/${userId}/perfiles`, medidorId));
+            } else {
+                const localProfiles = getLocalData('perfiles');
+                const localReadings = getLocalData('lecturas_mensuales');
+                
+                // Delete sub-meters
+                Object.keys(localProfiles).forEach(key => {
+                    if (localProfiles[key].principalId === medidorId) {
+                        delete localProfiles[key];
+                    }
+                });
+                
+                // Delete associated readings
+                Object.keys(localReadings).forEach(key => {
+                    if (localReadings[key].principalId === medidorId) {
+                        delete localReadings[key];
+                    }
+                });
+                
+                // Delete the main meter
+                delete localProfiles[medidorId];
+                
+                setLocalData('perfiles', localProfiles);
+                setLocalData('lecturas_mensuales', localReadings);
+            }
+
+            showNotification('Medidor y datos asociados eliminados con éxito.', 'success');
+            principalSelect.value = '';
+            subscribeToData();
+        } catch (e) {
+            console.error("Error al eliminar medidor: ", e);
+            showNotification('Error al eliminar el medidor.', 'error');
+        } finally {
+            deleteMedidorModal.style.display = 'none';
+            medidorIdToDelete = null;
+        }
+    };
+
+    const editarMedidor = () => {
+        const medidorId = principalSelect.value;
+        const medidor = userProfiles[medidorId];
+        if (!medidor) return;
+
+        medidorIdToEdit = medidorId;
+        editMedidorInput.value = medidor.name;
+        editMedidorModal.style.display = 'flex';
+    };
+
+    const guardarEditarMedidor = async () => {
+        const medidorId = medidorIdToEdit;
+        const nuevoNombre = editMedidorInput.value.trim();
+        if (!medidorId || !nuevoNombre) {
+            showNotification('El nombre no puede estar vacío.', 'error');
+            return;
+        }
+
+        try {
+            if (isFirebaseConnected) {
+                const perfilDocRef = doc(db, `artifacts/${appId}/users/${userId}/perfiles`, medidorId);
+                await setDoc(perfilDocRef, { name: nuevoNombre }, { merge: true });
+            } else {
+                const localProfiles = getLocalData('perfiles');
+                if (localProfiles[medidorId]) {
+                    localProfiles[medidorId].name = nuevoNombre;
+                    setLocalData('perfiles', localProfiles);
+                }
+            }
+            
+            showNotification('Medidor actualizado con éxito.', 'success');
+            subscribeToData();
+        } catch (e) {
+            console.error("Error al actualizar el medidor: ", e);
+            showNotification('Error al actualizar el medidor.', 'error');
+        } finally {
+            editMedidorModal.style.display = 'none';
+            medidorIdToEdit = null;
+        }
+    };
+    
+    const eliminarLectura = (id) => {
+        lecturaIdToDelete = id;
+        deleteLecturaModal.style.display = 'flex';
+    };
+
+    const confirmarEliminarLectura = async () => {
+        if (!lecturaIdToDelete) return;
+        try {
+            if (isFirebaseConnected) {
+                await deleteDoc(doc(db, `artifacts/${appId}/users/${userId}/lecturas_mensuales`, lecturaIdToDelete));
+            } else {
+                const localReadings = getLocalData('lecturas_mensuales');
+                delete localReadings[lecturaIdToDelete];
+                setLocalData('lecturas_mensuales', localReadings);
+            }
+            showNotification('Lectura eliminada con éxito.', 'success');
+        } catch (e) {
+            console.error("Error al eliminar la lectura: ", e);
+            showNotification('Error al eliminar la lectura.', 'error');
+        } finally {
+            deleteLecturaModal.style.display = 'none';
+            lecturaIdToDelete = null;
+            if (reporteIsVisible) {
+                generarReporte();
+            }
+            if (tablaIsVisible) {
+                generarTablaDesglose();
+            }
+        }
+    };
+
+    const addReporteEventListeners = () => {
+        document.querySelectorAll('.edit-lectura-btn').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                const lecturaId = e.currentTarget.dataset.id;
+                let data;
+                if (isFirebaseConnected) {
+                    const docSnap = await getDoc(doc(db, `artifacts/${appId}/users/${userId}/lecturas_mensuales`, lecturaId));
+                    if (docSnap.exists()) {
+                        data = docSnap.data();
+                    }
+                } else {
+                    const localReadings = getLocalData('lecturas_mensuales');
+                    data = localReadings[lecturaId];
+                }
+
+                if (data) {
+                    lecturaDateInput.value = data.date.substring(0, 10);
+                    principalInput.value = data.lecturas[principalSelect.value] || '';
+                    valorKwInput.value = data.valorKw || '';
+                    const submedidoresInputs = document.querySelectorAll('#submedidores-container input');
+                    submedidoresInputs.forEach(input => {
+                        input.value = data.lecturas[input.dataset.perfilId] || '';
+                    });
+                    calcular();
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                } else {
+                    showNotification('Error al cargar la lectura para editar.', 'error');
+                }
+            });
+        });
+        document.querySelectorAll('.delete-lectura-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                eliminarLectura(e.currentTarget.dataset.id);
+            });
+        });
+    };
+
+    // Event listeners
+    tipoMedidorSelect.addEventListener('change', () => {
+        parentMedidorSelectGroup.style.display = tipoMedidorSelect.value === 'submedidor' ? 'block' : 'none';
+    });
+
+    document.getElementById('crear-medidor-btn').addEventListener('click', crearMedidor);
+    document.getElementById('guardar-lectura-btn').addEventListener('click', guardarLectura);
+    document.getElementById('edit-medidor-btn').addEventListener('click', editarMedidor);
+    document.getElementById('delete-medidor-btn').addEventListener('click', eliminarMedidor);
+    
+    confirmDeleteMedidorBtn.addEventListener('click', confirmarEliminarMedidor);
+    cancelDeleteMedidorBtn.addEventListener('click', () => deleteMedidorModal.style.display = 'none');
+
+    saveEditMedidorBtn.addEventListener('click', guardarEditarMedidor);
+    cancelEditMedidorBtn.addEventListener('click', () => editMedidorModal.style.display = 'none');
+    
+    confirmDeleteLecturaBtn.addEventListener('click', confirmarEliminarLectura);
+    cancelDeleteLecturaBtn.addEventListener('click', () => deleteLecturaModal.style.display = 'none');
+    
+    toggleReporteBtn.addEventListener('click', () => {
+        reporteIsVisible = !reporteIsVisible;
+        if (reporteIsVisible) {
+            generarReporte();
+            reporteSection.style.display = 'block';
+            toggleReporteBtn.innerHTML = 'Ocultar Reporte Histórico <i class="fas fa-chevron-up ml-2"></i>';
+            tablaIsVisible = false;
+            tablaDesgloseSection.style.display = 'none';
+            toggleTablaBtn.innerHTML = 'Ver Tabla de Desglose <i class="fas fa-chevron-down ml-2"></i>';
+        } else {
+            reporteSection.style.display = 'none';
+            toggleReporteBtn.innerHTML = 'Ver Reporte Histórico <i class="fas fa-chevron-down ml-2"></i>';
+        }
+    });
+
+    toggleTablaBtn.addEventListener('click', () => {
+        tablaIsVisible = !tablaIsVisible;
+        if (tablaIsVisible) {
+            generarTablaDesglose();
+            tablaDesgloseSection.style.display = 'block';
+            toggleTablaBtn.innerHTML = 'Ocultar Tabla de Desglose <i class="fas fa-chevron-up ml-2"></i>';
+            reporteIsVisible = false;
+            reporteSection.style.display = 'none';
+            toggleReporteBtn.innerHTML = 'Ver Reporte Histórico <i class="fas fa-chevron-down ml-2"></i>';
+        } else {
+            tablaDesgloseSection.style.display = 'none';
+            toggleTablaBtn.innerHTML = 'Ver Tabla de Desglose <i class="fas fa-chevron-down ml-2"></i>';
+        }
+    });
+
+    principalSelect.addEventListener('change', cargarLecturas);
+    principalInput.addEventListener('input', calcular);
+    valorKwInput.addEventListener('input', calcular);
+    document.addEventListener('input', (e) => {
+        if (e.target.closest('#submedidores-container')) {
+            calcular();
+        }
+    });
+
+    // Initialize the application
+    const initApp = async () => {
+        loading.style.display = 'flex';
+        appContent.style.display = 'none';
+        modeMessage.style.display = 'none';
+
+        // Check for Firebase credentials
+        if (firebaseConfig && Object.keys(firebaseConfig).length > 0 && initialAuthToken) {
+            try {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+                isFirebaseConnected = true;
+
+                await new Promise((resolve, reject) => {
+                    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+                        if (user) {
+                            userId = user.uid;
+                            userIdDisplay.textContent = userId;
+                            unsubscribe();
+                            resolve();
+                        } else if (initialAuthToken) {
+                            try {
+                                await signInWithCustomToken(auth, initialAuthToken);
+                            } catch (error) {
+                                console.error("Error signing in with custom token:", error);
+                                await signInAnonymously(auth);
+                            }
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    }, reject);
+                });
+                
+                await addSampleDataIfEmpty();
+            } catch (e) {
+                console.error("Firebase initialization failed:", e);
+                isFirebaseConnected = false;
+            }
+        } else {
+            isFirebaseConnected = false;
+        }
+
+        if (!isFirebaseConnected) {
+            await addSampleDataIfEmpty();
+            userId = 'modo-offline';
+            userIdDisplay.textContent = userId;
+            modeMessage.style.display = 'block';
+        }
+
+        loading.style.display = 'none';
+        appContent.style.display = 'block';
+        subscribeToData();
+    };
+
+    window.onload = initApp;
+    
+    // Service Worker and PWA Registration
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        const swBlob = new Blob([`
+          // Service Worker para PWA
+          const cacheName = 'mi-app-cache-v1';
+          const filesToCache = [
+            './',
+            './index.html',
+            // No se necesita nada más, ya que todo está en index.html
+          ];
+
+          self.addEventListener('install', (e) => {
+            e.waitUntil(
+              caches.open(cacheName).then((cache) => {
+                console.log('Service Worker: Cacheando archivos');
+                return cache.addAll(filesToCache);
+              })
+            );
+          });
+
+          self.addEventListener('fetch', (e) => {
+            e.respondWith(
+              caches.match(e.request).then((response) => {
+                return response || fetch(e.request);
+              })
+            );
+          });
+        `], { type: 'application/javascript' });
+        
+        const swUrl = URL.createObjectURL(swBlob);
+        
+        navigator.serviceWorker.register(swUrl).then(reg => {
+          console.log('Service Worker registrado con éxito. Scope:', reg.scope);
+        }).catch(err => {
+          console.log('Fallo el registro del Service Worker:', err);
+        });
+      });
+    }
+    
+    </script>
+</body>
+</html>
